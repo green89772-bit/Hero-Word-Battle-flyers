@@ -113,6 +113,8 @@ export interface DefinitionQuestion {
   points: number;
   definition: string;
   answer: DefinitionWord;
+  cluePrompt: string;
+  clueTargets: string[];
   hint: string;
   explanation: string;
 }
@@ -123,6 +125,8 @@ export const PART3_DEFINITION_QUESTIONS: DefinitionQuestion[] = [
     points: 4,
     definition: 'This part of the body is in the middle of the leg.',
     answer: 'a knee',
+    cluePrompt: '先在句子裡點出「腿」的英文單字！',
+    clueTargets: ['leg'],
     hint: '關鍵詞：middle of the leg（腿部中間的身體部位）',
     explanation: '腿中間的關節是「膝蓋」a knee（注意單數冠詞 a）。',
   },
@@ -132,6 +136,8 @@ export const PART3_DEFINITION_QUESTIONS: DefinitionQuestion[] = [
     definition:
       'These buildings are usually made of stone and they were the houses of kings and queens.',
     answer: 'castles',
+    cluePrompt: '先在句子裡點出「石頭」或「國王」的英文！',
+    clueTargets: ['stone', 'kings', 'queens'],
     hint: '關鍵詞：buildings（複數）、stone（石頭）、kings and queens（國王與皇后）',
     explanation: '國王和皇后住的石造建築是「城堡」castles（注意 These buildings 提示複數）。',
   },
@@ -140,6 +146,8 @@ export const PART3_DEFINITION_QUESTIONS: DefinitionQuestion[] = [
     points: 4,
     definition: 'This is one of the slowest animals that lives on land.',
     answer: 'a tortoise',
+    cluePrompt: '先在句子裡點出「最慢的」的英文單字！',
+    clueTargets: ['slowest'],
     hint: '關鍵詞：slowest animals（最慢的動物之一）、lives on land（住在陸地上）',
     explanation: '住在陸地上最慢的動物之一是「陸龜」a tortoise。',
   },
@@ -149,6 +157,8 @@ export const PART3_DEFINITION_QUESTIONS: DefinitionQuestion[] = [
     definition:
       'This place is full of sand and very dry; it has few or no plants growing in it.',
     answer: 'a desert',
+    cluePrompt: '先在句子裡點出「沙子」或「乾燥的」的英文！',
+    clueTargets: ['sand', 'dry'],
     hint: '關鍵詞：full of sand（充滿沙子）、very dry（非常乾燥）、few plants',
     explanation: '滿是沙子又乾燥、幾乎沒有植物的地方是「沙漠」a desert。',
   },
@@ -158,6 +168,8 @@ export const PART3_DEFINITION_QUESTIONS: DefinitionQuestion[] = [
     definition:
       'This is where most birds keep their babies, feed them and look after them.',
     answer: 'a nest',
+    cluePrompt: '先在句子裡點出「鳥類」或「寶寶」的英文！',
+    clueTargets: ['birds', 'babies'],
     hint: '關鍵詞：birds keep their babies（鳥類養育幼鳥的地方）',
     explanation: '鳥類照顧小鳥寶寶的地方是「鳥巢」a nest。',
   },
@@ -169,8 +181,12 @@ export const PART3_DEFINITION_QUESTIONS: DefinitionQuestion[] = [
 export interface OpenClozeBlank {
   id: 1 | 2 | 3 | 4 | 5;
   points: number;
+  sentenceBefore: string;
+  sentenceAfter: string;
+  fullSentence: string;
   acceptedAnswers: string[];
   modelAnswer: string;
+  choices: string[];
   hint: string;
   explanation: string;
   wordNudgePool: string[];
@@ -203,51 +219,99 @@ export const OPEN_CLOZE_SEGMENTS: { text?: string; blankId?: 1 | 2 | 3 | 4 | 5 }
 export const OPEN_CLOZE_FULL_TEXT =
   'Something strange happened to me today. I was cycling along the road by the ocean when my wheel hit a rock and I fell off my bike. I cut my knee quite badly. I got up and started walking back home when a big black car appeared on the road. It looked like an expensive car. The driver stopped and asked me if I was all right. It was Frank Roberts, the famous film star! He gave me a lift home, but there was no-one there to see it.';
 
+export interface StoryGateQuestion {
+  id: number;
+  question: string;
+  options: { id: string; emoji: string; label: string; correct: boolean }[];
+  wrongTip: string;
+}
+
+export const PART4_STORY_GATE_QUESTIONS: StoryGateQuestion[] = [
+  {
+    id: 1,
+    question: '主角今天是騎什麼不小心摔倒的？',
+    options: [
+      { id: 'bike', emoji: '🚲', label: '腳踏車 (bike)', correct: true },
+      { id: 'skate', emoji: '🛹', label: '滑板 (skateboard)', correct: false },
+    ],
+    wrongTip: '再看一下第一段喔！找找看 cycling 和 bike 在哪裡～',
+  },
+  {
+    id: 2,
+    question: '後來開黑色大車停下來載他回家的是誰？',
+    options: [
+      { id: 'star', emoji: '🎬', label: '電影明星 (film star)', correct: true },
+      { id: 'police', emoji: '👮', label: '警察叔叔 (police)', correct: false },
+    ],
+    wrongTip: '再看一下最後一句！Frank Roberts 是 famous ____！',
+  },
+];
+
 export const PART4_OPEN_CLOZE_QUESTIONS: OpenClozeBlank[] = [
   {
     id: 1,
     points: 4,
+    sentenceBefore: 'My wheel hit a rock and I fell',
+    sentenceAfter: 'my bike.',
+    fullSentence: 'My wheel hit a rock and I fell off my bike.',
     acceptedAnswers: ['off'],
     modelAnswer: 'off',
-    hint: '固定片語：從腳踏車上「摔下來」是 fall ____ my bike。',
+    choices: ['off', 'on', 'down', 'out'],
+    hint: '從腳踏車上「摔下來」是 fall ____ my bike。',
     explanation: '片語 fall off（從……摔落）。',
-    wordNudgePool: ['off', 'when', 'like', 'was', 'there', 'down'],
+    wordNudgePool: ['off', 'on', 'down', 'out'],
   },
   {
     id: 2,
     points: 4,
+    sentenceBefore: 'I started walking back home',
+    sentenceAfter: 'a big black car appeared on the road.',
+    fullSentence: 'I started walking back home when a big black car appeared on the road.',
     acceptedAnswers: ['when'],
     modelAnswer: 'when',
-    hint: '連接詞：正開始走回家，「就在這時」一輛黑色大車出現了。',
-    explanation: '連接詞 when（當……的時候），表示進行中突然發生另一件事。',
-    wordNudgePool: ['when', 'off', 'like', 'was', 'there', 'and'],
+    choices: ['when', 'because', 'but', 'and'],
+    hint: '正在走回家，「就在這時」一輛黑色大車出現了。',
+    explanation: 'when（當……的時候），表示進行中突然發生另一件事。',
+    wordNudgePool: ['when', 'because', 'but', 'and'],
   },
   {
     id: 3,
     points: 4,
+    sentenceBefore: 'It looked',
+    sentenceAfter: 'an expensive car.',
+    fullSentence: 'It looked like an expensive car.',
     acceptedAnswers: ['like'],
     modelAnswer: 'like',
-    hint: '固定片語：「看起來像」一輛昂貴的車是 looked ____ an expensive car。',
+    choices: ['like', 'as', 'for', 'at'],
+    hint: '「看起來像」是 looked ____ an expensive car。',
     explanation: '片語 look like（看起來像……）。',
-    wordNudgePool: ['like', 'as', 'off', 'when', 'was', 'there'],
+    wordNudgePool: ['like', 'as', 'for', 'at'],
   },
   {
     id: 4,
     points: 4,
+    sentenceBefore: 'The driver stopped and asked me if I',
+    sentenceAfter: 'all right.',
+    fullSentence: 'The driver stopped and asked me if I was all right.',
     acceptedAnswers: ['was'],
     modelAnswer: 'was',
-    hint: 'be 動詞時態：前面是過去式 asked me，主詞是 I，所以 be 動詞用過去式。',
+    choices: ['was', 'am', 'is', 'were'],
+    hint: '前面是過去式 asked me，主詞是 I，be 動詞要用過去式喔！',
     explanation: '配合前文 asked 使用過去式：if I was all right。',
-    wordNudgePool: ['was', 'am', 'were', 'is', 'like', 'there'],
+    wordNudgePool: ['was', 'am', 'is', 'were'],
   },
   {
     id: 5,
     points: 4,
+    sentenceBefore: 'He gave me a lift home, but there was no-one',
+    sentenceAfter: 'to see it.',
+    fullSentence: 'He gave me a lift home, but there was no-one there to see it.',
     acceptedAnswers: ['there', 'home', 'around'],
     modelAnswer: 'there',
-    hint: '副詞：電影明星順道載我回家，但「那裡／家裡」沒半個人看到！',
-    explanation: '原文標準答案為 there（也接受 home / around）。',
-    wordNudgePool: ['there', 'home', 'around', 'here', 'was', 'off'],
+    choices: ['there', 'here', 'was', 'off'],
+    hint: '電影明星載我回家，但「那裡」沒有半個人看到！',
+    explanation: 'there（在那裡），no-one there to see it。',
+    wordNudgePool: ['there', 'here', 'was', 'off'],
   },
 ];
 
@@ -292,33 +356,49 @@ export const GOLF_STORY_PANELS: StoryPanelData[] = [
 export const GOLF_STORY_MODEL =
   'One sunny day, a boy and his grandfather went to play golf. The boy hit the ball too hard, and it fell into the water near a duck. Then, the duck swam to the boy and gave the ball back to him.';
 
+export interface TrapBlock {
+  text: string;
+  tip: string;
+}
+
 export type WritingBossQuestion =
   | {
-      id: 1;
+      id: number;
       kind: 'world-best';
       points: number;
       title: string;
       prompt: string;
       formula: string;
+      correctBlocks: string[];
+      trapBlocks: TrapBlock[];
+      targetSentence: string;
       sampleAnswers: string[];
       explanation: string;
     }
   | {
-      id: 2;
+      id: number;
       kind: 'decided-to';
       points: number;
       title: string;
       prompt: string;
       formula: string;
+      correctBlocks: string[];
+      trapBlocks: TrapBlock[];
+      targetSentence: string;
       sampleAnswers: string[];
       explanation: string;
     }
   | {
-      id: 3;
+      id: number;
       kind: 'picture-story';
       points: number;
       title: string;
       prompt: string;
+      panelIndex: 0 | 1 | 2;
+      correctBlocks: string[];
+      trapBlocks: TrapBlock[];
+      targetSentence: string;
+      isFinalPanel?: boolean;
       minWords: number;
       modelStory: string;
       explanation: string;
@@ -329,39 +409,101 @@ export const PART5_WRITING_QUESTIONS: WritingBossQuestion[] = [
     id: 1,
     kind: 'world-best',
     points: 4,
-    title: 'Part 5-A · 句型造句複習 (1)',
-    prompt:
-      '請使用「one of the + 最高級 + 複數名詞 + in the world」造一個全新且完整的英文句子（不可抄寫考卷上的定義句）：',
+    title: '句型積木 1',
+    prompt: '點積木拼出「撒哈拉是世界上最大的沙漠之一」',
     formula: WORLD_BEST_FORMULA,
+    correctBlocks: ['The Sahara', 'is', 'one of the', 'biggest', 'deserts', 'in the world.'],
+    trapBlocks: [
+      {
+        text: 'desert',
+        tip: '小心陷阱！one of the 後面要用複數名詞 deserts 喔！',
+      },
+    ],
+    targetSentence: 'The Sahara is one of the biggest deserts in the world.',
     sampleAnswers: [
       'The tortoise is one of the slowest animals in the world.',
       'The Sahara is one of the biggest deserts in the world.',
     ],
-    explanation: '注意主詞單複數搭配 is / are、最高級（-est / most）、複數名詞 + in the world。',
+    explanation: '記得 one of the 後面接最高級＋複數名詞（deserts）＋ in the world！',
   },
   {
     id: 2,
     kind: 'decided-to',
     points: 4,
-    title: 'Part 5-A · 句型造句複習 (2)',
-    prompt: '請使用「decided to + 原形動詞」造一個「過去式」完整句子（記得加上主詞）：',
+    title: '句型積木 2',
+    prompt: '點積木拼出「昨天我們決定在公園打高爾夫球」',
     formula: DECIDED_TO_FORMULA,
+    correctBlocks: ['Yesterday,', 'we', 'decided to', 'play', 'golf', 'in the park.'],
+    trapBlocks: [
+      {
+        text: 'played',
+        tip: '小心陷阱！decided to 後面要接原形動詞 play，不能加 -ed 喔！',
+      },
+    ],
+    targetSentence: 'Yesterday, we decided to play golf in the park.',
     sampleAnswers: [
       'Yesterday, we decided to play golf in the park.',
       'Last weekend, my family decided to camp near the lake.',
     ],
-    explanation: '記得有主詞，且 decided to 後面接原形動詞 V1（不可加 -ed 或改成過去式）。',
+    explanation: 'decided to 後面要接原形動詞 play 喔！',
   },
   {
     id: 3,
     kind: 'picture-story',
-    points: 12,
-    title: 'Part 5-B · Flyers Part 7 看圖寫故事（最終大魔王）',
-    prompt:
-      '觀察下方三張連環圖（打高爾夫球與小鴨的故事），用英文寫出完整的故事內容（至少 20 個字以上，建議使用過去式描述）。',
+    points: 4,
+    title: '看圖拼故事（1 / 3）',
+    prompt: '看圖 1，點積木拼出故事開頭！',
+    panelIndex: 0,
+    correctBlocks: ['One sunny day,', 'a boy and his grandfather', 'went', 'to play golf.'],
+    trapBlocks: [
+      {
+        text: 'go',
+        tip: '講過去發生的故事要用過去式 went，不是 go 喔！',
+      },
+    ],
+    targetSentence: 'One sunny day, a boy and his grandfather went to play golf.',
     minWords: 20,
     modelStory: GOLF_STORY_MODEL,
-    explanation: '至少 20 個英文單字，依序描寫三張圖片（打高爾夫 → 球掉進水裡 → 小鴨歸還球），並多用過去式（went, hit, fell, swam, gave）。',
+    explanation: '圖 1：One sunny day, a boy and his grandfather went to play golf.',
+  },
+  {
+    id: 4,
+    kind: 'picture-story',
+    points: 4,
+    title: '看圖拼故事（2 / 3）',
+    prompt: '看圖 2，球發生什麼事了？',
+    panelIndex: 1,
+    correctBlocks: ['The boy', 'hit the ball', 'too hard,', 'and it fell', 'into the water near a duck.'],
+    trapBlocks: [
+      {
+        text: 'and it fall',
+        tip: '講故事要用過去式！fall 的過去式是 fell 喔！',
+      },
+    ],
+    targetSentence: 'The boy hit the ball too hard, and it fell into the water near a duck.',
+    minWords: 20,
+    modelStory: GOLF_STORY_MODEL,
+    explanation: '圖 2：hit 的過去式還是 hit，fall 的過去式是 fell！',
+  },
+  {
+    id: 5,
+    kind: 'picture-story',
+    points: 4,
+    title: '看圖拼故事（3 / 3）',
+    prompt: '看圖 3，最後小鴨幫了什麼忙？',
+    panelIndex: 2,
+    correctBlocks: ['Then,', 'the duck swam', 'to the boy', 'and gave', 'the ball back to him.'],
+    trapBlocks: [
+      {
+        text: 'and give',
+        tip: '講故事要用過去式！give 的過去式是 gave 喔！',
+      },
+    ],
+    targetSentence: 'Then, the duck swam to the boy and gave the ball back to him.',
+    isFinalPanel: true,
+    minWords: 20,
+    modelStory: GOLF_STORY_MODEL,
+    explanation: '圖 3：swim → swam、give → gave，故事完成囉！',
   },
 ];
 

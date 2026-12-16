@@ -68,11 +68,11 @@ export interface StageMeta {
 }
 
 export const STAGE_LIST: StageMeta[] = [
-  { id: 'vocab', step: 1, shortLabel: '1.聽寫拼字', label: '🎧 Part 1 聽寫與拼字', emoji: '🎧', subtitle: '10題·20%', points: 20 },
-  { id: 'grammar', step: 2, shortLabel: '2.動詞三態', label: '⚡ Part 2 動詞三態', emoji: '⚡', subtitle: '5題·20%', points: 20 },
-  { id: 'error', step: 3, shortLabel: '3.定義配對', label: '📖 Part 3 單字定義', emoji: '📖', subtitle: '5題·20%', points: 20 },
-  { id: 'sentence', step: 4, shortLabel: '4.短文填空', label: '✍️ Part 4 短文克漏字', emoji: '✍️', subtitle: '5題·20%', points: 20 },
-  { id: 'reading', step: 5, shortLabel: '5.寫作魔王', label: '👑 Part 5 句型與看圖寫作', emoji: '👑', subtitle: '3題·20%', points: 20 },
+  { id: 'vocab', step: 1, shortLabel: '聽寫拼字', label: '🎧 聽寫拼字', emoji: '🎧', subtitle: '10 關', points: 20 },
+  { id: 'grammar', step: 2, shortLabel: '動詞三態', label: '⚡ 動詞三態', emoji: '⚡', subtitle: '5 關', points: 20 },
+  { id: 'error', step: 3, shortLabel: '單字配對', label: '📖 單字配對', emoji: '📖', subtitle: '5 關', points: 20 },
+  { id: 'sentence', step: 4, shortLabel: '日記填空', label: '✍️ 日記填空', emoji: '✍️', subtitle: '5 關', points: 20 },
+  { id: 'reading', step: 5, shortLabel: '寫作魔王', label: '👑 寫作大魔王', emoji: '👑', subtitle: '5 關', points: 20 },
 ];
 
 export interface HeroProgress {
@@ -191,7 +191,7 @@ export const DEFAULT_WORDS: WordItem[] = [
     emoji: '🍂🍁',
     meaning: '秋天',
     syllables: ['au', 'tumn'],
-    note: '檢核上次錯字：字尾 -mn（n 不發音）',
+    note: '小心字尾 -mn（n 不發音）',
   },
   {
     word: 'centre',
@@ -199,14 +199,14 @@ export const DEFAULT_WORDS: WordItem[] = [
     meaning: '中心（市中心）',
     syllables: ['cen', 'tre'],
     acceptedSpellings: ['centre', 'center'],
-    note: '檢核上次錯字：中心（英式 centre / 美式 center 皆正確）',
+    note: 'centre / center 兩種拼法都對',
   },
   {
     word: 'century',
     emoji: '⏳🏛️',
     meaning: '世紀（一百年）',
     syllables: ['cen', 'tu', 'ry'],
-    note: '檢核上次錯字：世紀',
+    note: '世紀 century',
   },
   {
     word: 'knee',

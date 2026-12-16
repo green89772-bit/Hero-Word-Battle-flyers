@@ -37,6 +37,7 @@ import {
   MEADOW_BG_SRC,
 } from './components/HeroArt';
 import {
+  DiaryStoryGateBoard,
   OpenClozeBoard,
   VerbFormsBoard,
   VocabDefinitionsBoard,
@@ -55,8 +56,11 @@ import {
   playSuperHit,
   playVictory,
   playWrongBoing,
+  setBgmEnabled,
   setMuted,
   speakWord,
+  startBgmIfAllowed,
+  stopBgm,
 } from './utils/sound';
 
 const PROGRESS_STORAGE_KEY = 'flyers_hero_progress_v2';
@@ -196,6 +200,11 @@ function getStageQuestionCount(mode: GameMode, vocabWords: WordItem[]): number {
   return PART5_WRITING_QUESTIONS.length;
 }
 
+/** Option A: 1-second read lock only on single-tap choice stage (Part 3) */
+function usesChoiceReadLock(mode: GameMode): boolean {
+  return mode === 'error';
+}
+
 interface LetterTile {
   id: number;
   ch: string;
@@ -224,6 +233,9 @@ export default function App() {
   const [readLockSeconds, setReadLockSeconds] = useState(0);
   const [words, setWords] = useState<WordItem[]>(() => loadInitialWords());
   const [muted, setMutedState] = useState(false);
+  const [bgmOn, setBgmOn] = useState(true);
+  const [storyGateOpen, setStoryGateOpen] = useState(false);
+  const [readingPhaseActive, setReadingPhaseActive] = useState(false);
 
   // Persistent Progress
   const [progress, setProgress] = useState<HeroProgress>(() => loadHeroProgress());
@@ -304,7 +316,14 @@ export default function App() {
   const currentAttemptMistakesRef = useRef(0);
 
   const anyModalOpen = backpackOpen || settingsOpen || answerKeyOpen;
-  const readLocked = focusGuardEnabled && readLockSeconds > 0 && screen === 'battle' && !battleOver;
+  const readingPaused = storyGateOpen || readingPhaseActive;
+  const readLocked =
+    focusGuardEnabled &&
+    usesChoiceReadLock(gameMode) &&
+    !readingPaused &&
+    readLockSeconds > 0 &&
+    screen === 'battle' &&
+    !battleOver;
   const isRetryQuestion = queuePos >= totalQuestions;
   const pendingRetryCount = battleOver
     ? 0
@@ -352,15 +371,30 @@ export default function App() {
     };
   }, []);
 
-  // 2-Second Read-First Gate Countdown
+  // Start gentle meadow BGM on first user gesture
   useEffect(() => {
-    if (screen !== 'battle' || battleOver || anyModalOpen || !focusGuardEnabled) return;
+    const unlockAudio = () => {
+      startBgmIfAllowed();
+    };
+    window.addEventListener('pointerdown', unlockAudio, { once: true });
+    window.addEventListener('keydown', unlockAudio, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+      stopBgm();
+    };
+  }, []);
+
+  // 1-Second Read-First Gate Countdown (for Part 3 after clue found & Part 4 after Story Gate)
+  useEffect(() => {
+    if (screen !== 'battle' || battleOver || anyModalOpen || readingPaused || !focusGuardEnabled)
+      return;
     if (readLockSeconds <= 0) return;
     const id = window.setTimeout(() => {
       setReadLockSeconds((prev) => Math.max(0, prev - 1));
     }, 1000);
     return () => window.clearTimeout(id);
-  }, [screen, battleOver, anyModalOpen, focusGuardEnabled, readLockSeconds]);
+  }, [screen, battleOver, anyModalOpen, readingPaused, focusGuardEnabled, readLockSeconds]);
 
   const flashFeedback = useCallback((text: string, tone: 'ok' | 'warn', durationMs = 2600) => {
     if (feedbackTimerRef.current) window.clearTimeout(feedbackTimerRef.current);
@@ -446,8 +480,8 @@ export default function App() {
 
       const qCount = getStageQuestionCount(activeMode, activeWords);
       const bossActive = activeMode === 'reading';
-      const scaledMaxHp = qCount * (bossActive ? 40 : 30);
-      const scaledTime = bossActive ? Math.max(300, qCount * 80) : Math.max(150, qCount * 28);
+      const scaledMaxHp = qCount * (bossActive ? 36 : 30);
+      const scaledTime = bossActive ? Math.max(240, qCount * 50) : Math.max(150, qCount * 28);
 
       if (bossActive) {
         setBotHero(BOSS_HERO);
@@ -486,7 +520,9 @@ export default function App() {
       setMoveCallout(null);
       setDamagePopup(null);
       setIsAnimating(false);
-      setReadLockSeconds(focusGuardEnabled ? 2 : 0);
+      setStoryGateOpen(activeMode === 'sentence');
+      setReadingPhaseActive(activeMode === 'error');
+      setReadLockSeconds(focusGuardEnabled && usesChoiceReadLock(activeMode) ? 1 : 0);
       setScreen('battle');
 
       if (activeMode === 'vocab') {
@@ -525,9 +561,9 @@ export default function App() {
     });
   }, []);
 
-  // Battle Countdown Timer (pauses during 2s read lock or modals)
+  // Battle Countdown Timer (pauses during reading gates, 1s lock, or modals)
   useEffect(() => {
-    if (screen !== 'battle' || battleOver || anyModalOpen || readLocked) return;
+    if (screen !== 'battle' || battleOver || anyModalOpen || readLocked || readingPaused) return;
     const id = window.setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
@@ -538,7 +574,7 @@ export default function App() {
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [screen, battleOver, anyModalOpen, readLocked]);
+  }, [screen, battleOver, anyModalOpen, readLocked, readingPaused]);
 
   useEffect(() => {
     if (screen === 'battle' && timeLeft === 0 && !battleOver) {
@@ -601,7 +637,7 @@ export default function App() {
     const stepPerTick =
       gameMode === 'reading' ? (bossEnraged ? 0.52 : 0.4) : gameMode === 'sentence' ? 0.6 : 0.85;
     const id = window.setInterval(() => {
-      if (isAnimating || readLocked) return;
+      if (isAnimating || readLocked || readingPaused) return;
       setBotCharge((prev) => {
         const next = prev + stepPerTick;
         if (next >= 76 && !botWarnedRef.current) {
@@ -624,6 +660,7 @@ export default function App() {
     bossEnraged,
     isAnimating,
     readLocked,
+    readingPaused,
     triggerBotLiveStrike,
   ]);
 
@@ -663,10 +700,9 @@ export default function App() {
       }
 
       if (tipMessage) {
-        const retrySuffix = shouldQueueRetry ? '（已加入關末錯題重考）' : '';
-        flashFeedback(`${tipMessage}${retrySuffix}`, 'ok', 2800);
+        flashFeedback(tipMessage, 'ok', 2800);
       } else if (shouldQueueRetry) {
-        flashFeedback('答對了！因為剛剛有失誤，這題會在關末再重考一次喔！', 'ok', 2800);
+        flashFeedback('答對了！等一下再一起複習這題喔！', 'ok', 2800);
       }
 
       const nextPos = queuePos + 1;
@@ -742,7 +778,7 @@ export default function App() {
           const nextQIdx = updatedQueue[nextPos] ?? 0;
           const enteringRetry = nextPos >= totalQuestions;
           setQueuePos(nextPos);
-          setReadLockSeconds(focusGuardEnabled ? 2 : 0);
+          setReadLockSeconds(focusGuardEnabled && usesChoiceReadLock(gameMode) ? 1 : 0);
 
           if (enteringRetry && gameMode === 'error') {
             const retryWord = PART3_DEFINITION_QUESTIONS[nextQIdx]?.answer;
@@ -1084,14 +1120,14 @@ export default function App() {
           )}
 
           <h1 className="m-0 font-display text-2xl sm:text-[28px] font-bold tracking-tight text-white whitespace-nowrap truncate">
-            {screen === 'lobby' ? 'Flyers Quiz' : activeStageMeta.label.replace(/^[^\w\u4e00-\u9fff]+/, '')}
+            {screen === 'lobby' ? 'Hero Battle' : activeStageMeta.shortLabel}
           </h1>
 
           {screen === 'battle' && !battleOver && (
-            <span className="hidden sm:inline text-sm font-semibold text-white/75 whitespace-nowrap tabular-nums">
+            <span className="hidden sm:inline text-base font-bold text-white/80 whitespace-nowrap tabular-nums">
               {isRetryQuestion
-                ? `· 錯題重考 (${queuePos - totalQuestions + 1} / ${Math.max(1, questionQueue.length - totalQuestions)})`
-                : `· 第 ${Math.min(queuePos + 1, totalQuestions)} / ${totalQuestions} 題`}
+                ? `· 再挑戰 ${queuePos - totalQuestions + 1} / ${Math.max(1, questionQueue.length - totalQuestions)}`
+                : `· ${Math.min(queuePos + 1, totalQuestions)} / ${totalQuestions}`}
             </span>
           )}
         </div>
@@ -1193,18 +1229,8 @@ export default function App() {
                       />
                     </div>
 
-                    {/* Selected Hero Golden 4-Corner Brackets + Red ! Speech Badge */}
-                    {isSelected && (
-                      <>
-                        <GoldenCornerBrackets />
-                        <span
-                          aria-hidden="true"
-                          className="pointer-events-none absolute -top-2.5 -right-2.5 z-20 w-10 h-10 rounded-full bg-gradient-to-b from-[#FF6B6B] to-[#D93848] border-2 border-white text-white font-display font-bold text-xl flex items-center justify-center shadow-[0_4px_12px_rgba(180,25,40,0.45)]"
-                        >
-                          !
-                        </span>
-                      </>
-                    )}
+                    {/* Selected Hero Golden 4-Corner Brackets */}
+                    {isSelected && <GoldenCornerBrackets />}
                   </button>
                 );
               })}
@@ -1249,16 +1275,13 @@ export default function App() {
               </div>
 
               {/* Quiet unboxed stage summary line */}
-              <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-white/95 drop-shadow-[0_1px_4px_rgba(10,32,18,0.6)]">
+              <div className="flex items-center gap-2.5 text-sm sm:text-base font-bold text-white/95 drop-shadow-[0_1px_4px_rgba(10,32,18,0.6)]">
                 <span>{activeStageMeta.shortLabel}</span>
-                <span aria-hidden="true">·</span>
-                <span>{activeStageMeta.subtitle}</span>
-                <span aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-0.5 tabular-nums">
                   {[0, 1, 2].map((i) => (
                     <Star
                       key={i}
-                      className={`w-3.5 h-3.5 ${
+                      className={`w-4 h-4 ${
                         i < (progress.stageStars[gameMode] || 0)
                           ? 'fill-[#FFE44D] text-[#FFE44D]'
                           : 'fill-white/25 text-white/40'
@@ -1487,22 +1510,22 @@ export default function App() {
                 boardShake ? 'anim-tile-wiggle' : ''
               }`}
             >
-              {/* Floating Golden 2-Second Read-First Countdown Pill (Mockup 1) */}
+              {/* Floating Golden 2-Second Read-First Countdown Pill */}
               {readLocked && (
                 <div
                   role="status"
                   aria-live="polite"
-                  className="absolute -top-4 left-1/2 -translate-x-1/2 z-20 px-5 py-1.5 rounded-full bg-gradient-to-b from-[#FFD24C] to-[#F5A623] text-[#4A2903] font-display font-bold text-sm sm:text-base shadow-[0_6px_18px_rgba(245,166,35,0.42)] border-2 border-[#FFF6D6] flex items-center gap-1.5 whitespace-nowrap anim-slot-pop"
+                  className="absolute -top-4 left-1/2 -translate-x-1/2 z-20 px-5 py-1.5 rounded-full bg-gradient-to-b from-[#FFD24C] to-[#F5A623] text-[#4A2903] font-display font-bold text-base sm:text-lg shadow-[0_6px_18px_rgba(245,166,35,0.42)] border-2 border-[#FFF6D6] flex items-center gap-1.5 whitespace-nowrap anim-slot-pop"
                 >
                   <Lock className="w-4 h-4 stroke-[2.5]" />
-                  <span>讀題倒數 {readLockSeconds} 秒...</span>
+                  <span>先看題目 {readLockSeconds}...</span>
                 </div>
               )}
 
               {/* Quiet Feedback Strip */}
               {feedbackBanner && !battleOver && (
                 <div
-                  className={`mb-4 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-center anim-slot-pop ${
+                  className={`mb-4 px-4 py-3 rounded-xl text-sm sm:text-base font-bold text-center anim-slot-pop ${
                     feedbackBanner.tone === 'ok'
                       ? 'bg-[#E9F9F0] text-[#145C36] border border-[#25C16F]/30'
                       : 'bg-[#FFF6DC] text-[#8F5A08] border border-[#F5A623]/40'
@@ -1562,17 +1585,13 @@ export default function App() {
                     </div>
                   )}
 
-                  <p className="m-0 text-sm font-semibold text-[#52665B] tabular-nums">
-                    完成 {Math.min(queuePos, totalQuestions)} / {totalQuestions} 題
-                    {questionQueue.length > totalQuestions
-                      ? `（含重考 ${questionQueue.length - totalQuestions} 題）`
-                      : ''}{' '}
-                    · 失誤 {roundMistakes} 次 · 累計勝場 {progress.totalWins}
+                  <p className="m-0 text-base font-bold text-[#52665B] tabular-nums">
+                    累計通關 {progress.totalWins} 次！
                   </p>
 
                   {reviewNotes.length > 0 && (
-                    <div className="px-4 py-2 rounded-xl bg-[#F5F9F6] border border-[#163F2D]/10 text-xs sm:text-sm font-bold text-[#52665B]">
-                      考前加強複習：{reviewNotes.join('、')}
+                    <div className="px-4 py-2.5 rounded-xl bg-[#F5F9F6] border border-[#163F2D]/10 text-sm font-bold text-[#52665B]">
+                      小提醒：{reviewNotes.join('、')}
                     </div>
                   )}
 
@@ -1581,16 +1600,16 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => startBattle(nextStageMeta.id)}
-                        className="px-6 py-2.5 rounded-xl bg-[#25C16F] hover:bg-[#1FA860] text-white font-bold text-base cursor-pointer transition-colors shadow-sm"
+                        className="px-6 py-3 rounded-2xl bg-[#25C16F] hover:bg-[#1FA860] text-white font-bold text-lg cursor-pointer transition-colors shadow-sm"
                       >
-                        挑戰下一關：{nextStageMeta.shortLabel} →
+                        下一關：{nextStageMeta.shortLabel} →
                       </button>
                     )}
 
                     <button
                       type="button"
                       onClick={() => startBattle()}
-                      className="px-6 py-2.5 rounded-xl bg-[#F5A623] hover:bg-[#E38E12] text-white font-bold text-base cursor-pointer transition-colors shadow-sm"
+                      className="px-6 py-3 rounded-2xl bg-[#F5A623] hover:bg-[#E38E12] text-white font-bold text-lg cursor-pointer transition-colors shadow-sm"
                     >
                       再玩一次
                     </button>
@@ -1601,7 +1620,7 @@ export default function App() {
                         playClick();
                         setScreen('lobby');
                       }}
-                      className="px-5 py-2.5 rounded-xl border border-[#163F2D]/15 bg-white hover:bg-[#F4F8F5] text-[#1F2E26] font-bold text-base cursor-pointer transition-colors"
+                      className="px-5 py-3 rounded-2xl border border-[#163F2D]/15 bg-white hover:bg-[#F4F8F5] text-[#1F2E26] font-bold text-lg cursor-pointer transition-colors"
                     >
                       回首頁
                     </button>
@@ -1609,105 +1628,89 @@ export default function App() {
                 </div>
               ) : gameMode === 'vocab' ? (
                 /* PART 1: SPELLING & DICTATION */
-                <div className="flex flex-col gap-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#52665B]">
-                    <span>
-                      Part 1 聽寫與拼字測驗 · 第 {activeQuestionIdx + 1} 題 · 2 分
-                    </span>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {currentItem.acceptedSpellings && currentItem.acceptedSpellings.length > 1 && (
-                        <div className="flex items-center gap-1 rounded-xl bg-[#F4F8F5] border border-[#163F2D]/12 p-0.5">
-                          {currentItem.acceptedSpellings.map((variant) => {
-                            const isCurrent =
-                              fillData.cleanWord.toLowerCase() === variant.toLowerCase();
-                            return (
-                              <button
-                                key={variant}
-                                type="button"
-                                onClick={() => {
-                                  playClick();
-                                  setupVocabItem(currentItem, variant);
-                                }}
-                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                                  isCurrent
-                                    ? 'bg-[#163F2D] text-white'
-                                    : 'text-[#52665B] hover:text-[#163F2D]'
-                                }`}
-                              >
-                                拼 {variant}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => speakWord(fillData.cleanWord)}
-                        className="px-3 py-1.5 rounded-xl bg-[#EDF5F1] hover:bg-[#DCECE4] text-[#163F2D] font-bold flex items-center gap-1 cursor-pointer transition-colors"
-                      >
-                        <Volume2 className="w-3.5 h-3.5" />
-                        <span>再聽發音</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={triggerPeek}
-                        disabled={wordPeeksLeft <= 0 || peekVisible}
-                        className="px-3 py-1.5 rounded-xl bg-[#FFF6DC] hover:bg-[#FFECBA] text-[#8F5A08] font-bold flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>偷看 {wordPeeksLeft}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleAutoNextHint}
-                        disabled={
-                          wordHintsLeft <= 0 ||
-                          activeHintTileId !== null ||
-                          peekVisible ||
-                          readLocked
-                        }
-                        className="px-3 py-1.5 rounded-xl bg-[#EDF6FD] hover:bg-[#D8ECFA] text-[#1A659E] font-bold flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                      >
-                        <Lightbulb className="w-3.5 h-3.5" />
-                        <span>{activeHintTileId !== null ? '亮燈中' : `提示 ${wordHintsLeft}`}</span>
-                      </button>
-                    </div>
+                <div className="flex flex-col gap-5">
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {currentItem.acceptedSpellings && currentItem.acceptedSpellings.length > 1 && (
+                      <div className="flex items-center gap-1 rounded-xl bg-[#F4F8F5] border border-[#163F2D]/12 p-1 mr-auto">
+                        {currentItem.acceptedSpellings.map((variant) => {
+                          const isCurrent =
+                            fillData.cleanWord.toLowerCase() === variant.toLowerCase();
+                          return (
+                            <button
+                              key={variant}
+                              type="button"
+                              onClick={() => {
+                                playClick();
+                                setupVocabItem(currentItem, variant);
+                              }}
+                              className={`px-3 py-1 rounded-lg text-sm font-bold transition-colors cursor-pointer ${
+                                isCurrent
+                                  ? 'bg-[#163F2D] text-white'
+                                  : 'text-[#52665B] hover:text-[#163F2D]'
+                              }`}
+                            >
+                              {variant}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={triggerPeek}
+                      disabled={wordPeeksLeft <= 0 || peekVisible}
+                      className="px-4 py-2 rounded-xl bg-[#FFF6DC] hover:bg-[#FFECBA] text-[#8F5A08] font-bold text-sm sm:text-base flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                    >
+                      <Eye className="w-4 h-4" />
+                      <span>偷看 {wordPeeksLeft}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAutoNextHint}
+                      disabled={
+                        wordHintsLeft <= 0 ||
+                        activeHintTileId !== null ||
+                        peekVisible ||
+                        readLocked
+                      }
+                      className="px-4 py-2 rounded-xl bg-[#EDF6FD] hover:bg-[#D8ECFA] text-[#1A659E] font-bold text-sm sm:text-base flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                    >
+                      <Lightbulb className="w-4 h-4" />
+                      <span>{activeHintTileId !== null ? '亮燈中' : `提示 ${wordHintsLeft}`}</span>
+                    </button>
                   </div>
 
                   {/* Dictation Audio + Chinese Clue Card */}
                   <div
-                    className={`rounded-2xl border px-5 py-4 flex flex-wrap items-center justify-between gap-3 transition-all duration-300 ${
+                    className={`rounded-2xl border px-6 py-5 flex flex-wrap items-center justify-between gap-4 transition-all duration-300 ${
                       readLocked
                         ? 'bg-[#FFFBEF] border-[#F5A623] ring-2 ring-[#F5A623]/35'
                         : 'bg-[#F5F9F6] border-[#163F2D]/10'
                     }`}
                   >
-                    <div className="flex items-center gap-3">
-                      <span className="text-4xl leading-none select-none">
+                    <div className="flex items-center gap-4">
+                      <span className="text-5xl leading-none select-none">
                         {currentItem.emoji || '⭐'}
                       </span>
-                      <div>
-                        <div className="text-xs font-bold text-[#52665B]">請聽發音並依中文提示拼字</div>
-                        <div className="font-extrabold text-xl sm:text-2xl text-[#163F2D]">
-                          {currentItem.meaning || '請拼出聽到的單字'}
-                        </div>
+                      <div className="font-extrabold text-2xl sm:text-3xl text-[#163F2D]">
+                        {currentItem.meaning || '聽聲音拼出單字'}
                       </div>
                     </div>
 
                     <button
                       type="button"
                       onClick={() => speakWord(fillData.cleanWord)}
-                      className="px-4 py-2.5 rounded-xl bg-[#163F2D] hover:bg-[#1E543C] text-white font-bold text-sm flex items-center gap-2 cursor-pointer transition-colors shadow-xs"
+                      className="px-5 py-3 rounded-2xl bg-[#163F2D] hover:bg-[#1E543C] text-white font-bold text-base sm:text-lg flex items-center gap-2 cursor-pointer transition-colors shadow-xs"
                     >
-                      <Volume2 className="w-4 h-4" />
-                      <span>播放英文發音</span>
+                      <Volume2 className="w-5 h-5" />
+                      <span>聽發音</span>
                     </button>
                   </div>
 
                   {/* Blank Spelling Slots (Full Dictation) */}
-                  <div className="flex flex-wrap items-center justify-center gap-1.5 py-1">
+                  <div className="flex flex-wrap items-center justify-center gap-2 py-1">
                     {fillData.groups.map((grp, gIdx) => (
-                      <div key={gIdx} className="flex flex-wrap items-center gap-1.5 mr-2 last:mr-0">
+                      <div key={gIdx} className="flex flex-wrap items-center gap-2 mr-2 last:mr-0">
                         {grp.map((slot, cIdx) => {
                           const ent = fillTyped[slot.blankOrder];
                           const isNext = slot.blankOrder === fillTyped.length;
@@ -1717,7 +1720,7 @@ export default function App() {
                           return ent && pal ? (
                             <div
                               key={cIdx}
-                              className="w-10 h-12 sm:w-12 sm:h-14 rounded-xl border-2 font-display font-bold text-2xl sm:text-3xl lowercase flex items-center justify-center anim-slot-pop"
+                              className="w-12 h-14 sm:w-14 sm:h-16 rounded-2xl border-2 font-display font-bold text-3xl sm:text-4xl lowercase flex items-center justify-center anim-slot-pop"
                               style={{
                                 backgroundColor: pal.bg,
                                 borderColor: pal.border,
@@ -1729,14 +1732,14 @@ export default function App() {
                           ) : (
                             <div
                               key={cIdx}
-                              className={`w-10 h-12 sm:w-12 sm:h-14 rounded-xl border-2 border-dashed flex items-end justify-center pb-2 ${
+                              className={`w-12 h-14 sm:w-14 sm:h-16 rounded-2xl border-2 border-dashed flex items-end justify-center pb-2.5 ${
                                 isNext
                                   ? 'border-[#2D9CDB] bg-[#EDF7FD]'
                                   : 'border-[#CBD8D1] bg-[#F7FAF8]'
                               }`}
                             >
                               <span
-                                className={`w-4 h-0.5 rounded-full ${
+                                className={`w-5 h-1 rounded-full ${
                                   isNext ? 'bg-[#2D9CDB]' : 'bg-[#CBD8D1]'
                                 }`}
                               />
@@ -1749,7 +1752,7 @@ export default function App() {
 
                   {/* Tappable Letter Tiles */}
                   <div
-                    className={`pt-3 border-t border-[#163F2D]/10 flex flex-wrap items-center justify-center gap-2 transition-opacity ${
+                    className={`pt-3.5 border-t border-[#163F2D]/10 flex flex-wrap items-center justify-center gap-2.5 transition-opacity ${
                       readLocked ? 'opacity-55' : ''
                     }`}
                   >
@@ -1764,7 +1767,7 @@ export default function App() {
                           type="button"
                           disabled={tile.used || isAnimating || peekVisible || readLocked}
                           onClick={() => pickFillLetter(tile)}
-                          className={`relative w-12 h-12 sm:w-13 sm:h-13 rounded-xl border-2 font-display font-bold text-2xl sm:text-[28px] lowercase flex items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 disabled:hover:translate-y-0 disabled:cursor-not-allowed cursor-pointer ${
+                          className={`relative w-13 h-13 sm:w-15 sm:h-15 rounded-2xl border-2 font-display font-bold text-3xl sm:text-4xl lowercase flex items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 disabled:hover:translate-y-0 disabled:cursor-not-allowed cursor-pointer ${
                             tile.used ? 'opacity-25 scale-95' : ''
                           } ${
                             isRescue && !tile.used ? 'anim-rescue-glow ring-2 ring-[#F5A623]' : ''
@@ -1779,7 +1782,7 @@ export default function App() {
                           {showPadlock && (
                             <Lock
                               aria-hidden="true"
-                              className="w-3 h-3 absolute top-1 right-1 opacity-65"
+                              className="w-3.5 h-3.5 absolute top-1.5 right-1.5 opacity-65"
                             />
                           )}
                         </button>
@@ -1792,7 +1795,6 @@ export default function App() {
                   key={`grammar-${queuePos}`}
                   question={currentVerbQ}
                   isAnimating={isAnimating}
-                  readLocked={readLocked}
                   onCorrect={(tip) => handleCorrectQuestion(tip)}
                   onWrong={(label, tip) => handleWrongAttempt(label, tip)}
                 />
@@ -1803,54 +1805,62 @@ export default function App() {
                   matchedWords={matchedDefinitions}
                   isAnimating={isAnimating}
                   readLocked={readLocked}
+                  onReadingPhaseChange={setReadingPhaseActive}
                   onCorrect={(tip, matchedWord) =>
                     handleCorrectQuestion(tip, false, { matchedDefinition: matchedWord })
                   }
                   onWrong={(label, tip) => handleWrongAttempt(label, tip)}
                 />
               ) : gameMode === 'sentence' ? (
-                <OpenClozeBoard
-                  key={`sentence-${queuePos}`}
-                  question={currentOpenClozeQ}
-                  solvedBlanks={solvedCloze}
-                  isAnimating={isAnimating}
-                  readLocked={readLocked}
-                  onCorrect={(tip, solved) =>
-                    handleCorrectQuestion(tip, false, { clozeSolved: solved })
-                  }
-                  onWrong={(label, tip) => handleWrongAttempt(label, tip)}
-                />
+                storyGateOpen ? (
+                  <DiaryStoryGateBoard
+                    onUnlock={() => {
+                      setStoryGateOpen(false);
+                      flashFeedback('故事大門打開了！開始挑戰日記填空吧！', 'ok', 2200);
+                    }}
+                  />
+                ) : (
+                  <OpenClozeBoard
+                    key={`sentence-${queuePos}`}
+                    question={currentOpenClozeQ}
+                    solvedBlanks={solvedCloze}
+                    isAnimating={isAnimating}
+                    onCorrect={(tip, solved) =>
+                      handleCorrectQuestion(tip, false, { clozeSolved: solved })
+                    }
+                    onWrong={(label, tip) => handleWrongAttempt(label, tip)}
+                  />
+                )
               ) : (
                 <WritingBossBoard
                   key={`reading-${queuePos}`}
                   question={currentWritingQ}
                   isAnimating={isAnimating}
-                  readLocked={readLocked}
                   onCorrect={(tip) => handleCorrectQuestion(tip)}
                   onWrong={(label, tip) => handleWrongAttempt(label, tip)}
                 />
               )}
 
-              {/* Bottom-Left Wrong-Answer Retry Queue Pill (Mockup 1) */}
+              {/* Bottom-Left Retry Queue Pill */}
               {!battleOver && pendingRetryCount > 0 && (
-                <div className="mt-4 pt-2.5 border-t border-[#163F2D]/8 flex flex-wrap items-center justify-between gap-2">
+                <div className="mt-4 pt-3 border-t border-[#163F2D]/8 flex flex-wrap items-center justify-between gap-2">
                   <span
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold tabular-nums ${
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm font-extrabold tabular-nums ${
                       isRetryQuestion
                         ? 'bg-[#FFF3D1] text-[#9A5B06] border border-[#F5A623]/45'
                         : 'bg-[#EEF3F0] text-[#354E41] border border-[#163F2D]/12'
                     }`}
                   >
-                    <RotateCcw className="w-3.5 h-3.5" />
+                    <RotateCcw className="w-4 h-4" />
                     <span>
                       {isRetryQuestion
-                        ? `錯題重考中 · 剩餘 ${pendingRetryCount} 題`
-                        : `錯題待重考：${pendingRetryCount}`}
+                        ? `再挑戰中 · 剩 ${pendingRetryCount} 題`
+                        : `等一下再挑戰 ×${pendingRetryCount}`}
                     </span>
                   </span>
                   {isRetryQuestion && (
-                    <span className="text-xs font-bold text-[#8F5A08]">
-                      這次一次答對就過關！
+                    <span className="text-sm font-bold text-[#8F5A08]">
+                      答對就過關囉！
                     </span>
                   )}
                 </div>
@@ -1880,6 +1890,12 @@ export default function App() {
           playClick();
           setFocusGuardEnabled(next);
           if (!next) setReadLockSeconds(0);
+        }}
+        bgmEnabled={bgmOn}
+        onToggleBgm={(next) => {
+          playClick();
+          setBgmOn(next);
+          setBgmEnabled(next);
         }}
         wordDraft={wordDraft}
         onChangeWordDraft={setWordDraft}

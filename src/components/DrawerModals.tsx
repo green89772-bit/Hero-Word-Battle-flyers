@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   Lock,
+  Music,
   RotateCcw,
   Settings,
   Star,
@@ -188,6 +189,8 @@ export const SettingsModal: React.FC<{
   onClose: () => void;
   focusGuardEnabled: boolean;
   onToggleFocusGuard: (nextFocus: boolean) => void;
+  bgmEnabled: boolean;
+  onToggleBgm: (nextBgm: boolean) => void;
   wordDraft: string;
   onChangeWordDraft: (val: string) => void;
   draftCount: number;
@@ -201,6 +204,8 @@ export const SettingsModal: React.FC<{
   onClose,
   focusGuardEnabled,
   onToggleFocusGuard,
+  bgmEnabled,
+  onToggleBgm,
   wordDraft,
   onChangeWordDraft,
   draftCount,
@@ -236,7 +241,34 @@ export const SettingsModal: React.FC<{
           </button>
         </div>
 
-        <div className="p-5 sm:p-6 overflow-y-auto space-y-5 bg-[#F7FAF8]">
+        <div className="p-5 sm:p-6 overflow-y-auto space-y-4 bg-[#F7FAF8]">
+          {/* Gentle Background Music Toggle */}
+          <div className="rounded-2xl bg-white border border-[#163F2D]/10 p-4 flex items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <h3 className="m-0 text-sm font-bold text-[#1F2E26] flex items-center gap-1.5">
+                <Music className="w-4 h-4 text-[#25C16F]" /> 陽光草地輕音樂
+              </h3>
+              <p className="m-0 text-xs text-[#52665B] leading-relaxed">
+                柔和的背景輕音樂，播放英文發音時會自動變小聲不干擾聽力。
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={bgmEnabled}
+              onClick={() => onToggleBgm(!bgmEnabled)}
+              className={`relative w-12 h-7 rounded-full transition-colors cursor-pointer shrink-0 ${
+                bgmEnabled ? 'bg-[#25C16F]' : 'bg-[#CBD8D1]'
+              }`}
+            >
+              <span
+                className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                  bgmEnabled ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
           {/* Anti-Mash Focus Guard */}
           <div className="rounded-2xl bg-white border border-[#163F2D]/10 p-4 flex items-center justify-between gap-4">
             <div className="space-y-0.5">
@@ -244,7 +276,7 @@ export const SettingsModal: React.FC<{
                 <Lock className="w-4 h-4 text-[#E38E12]" /> 防亂點專注機制
               </h3>
               <p className="m-0 text-xs text-[#52665B] leading-relaxed">
-                新題出現先「讀題倒數 2 秒」上鎖選項，答錯的題目會排進「錯題待重考」於關末再考一次。
+                單字配對選擇題出現時先鎖定 1 秒看題目，答錯的題目會安排在關末再挑戰一次。
               </p>
             </div>
             <button
