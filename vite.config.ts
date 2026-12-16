@@ -6,6 +6,7 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(({command}) => {
   return {
+    base:'/Hero-Word-Battle-flyers/',
     base: command === 'build' ? './' : '/',
     plugins: [
       react(),
